@@ -1,0 +1,100 @@
+Rancher Desktop安装
+Rancher Desktop by SUSE
+报错：
+
+wsl --install
+wsl --update
+wsl --set-default-version 2
+1. 手动创建指向 Rancher Desktop 的上下文
+docker context create rancher-desktop --docker "host=npipe:////./pipe/docker_engine"
+2. 切换到该上下文
+docker context use rancher-desktop
+
+PS C:\WINDOWS\system32> docker context update rancher-desktop --docker "host=npipe:////./pipe/docker_engine"
+PS C:\WINDOWS\system32> docker run -d --name test-nginx -p 8080:80 nginx
+
+###进入容器：
+
+docker exec -it test-nginx bash
+
+##数据库安装
+apt-get update && apt-get install -y postgresql
+service postgresql start
+su - postgres -c "psql"
+ALTER USER postgres WITH PASSWORD '123456';
+
+##插入数据
+CREATE TABLE student2 (
+id SERIAL PRIMARY KEY,
+name VARCHAR(50) NOT NULL,
+age INT,
+major VARCHAR(100),
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO student2(name, age, major) VALUES
+('张三', 20, '计算机科学'),
+('李四', 21, '数据工程'),
+('王五', 19, '人工智能');
+
+##数据库创建
+CREATE DATABASE school_db_1;
+\c school_db_1
+
+CREATE DATABASE school_db_2;
+\c school_db_2
+
+##数据库退出
+exit
+
+##数据库导出
+docker exec -e PGPASSWORD="Godswl19XX" test-nginx pg_dump -h 127.0.0.1 -p 5432 -U postgres school_db_2 | Out-File -FilePath "$env:USERPROFILE\Desktop\school_db_2.sql" -Encoding utf8
+
+##数据库导入
+ Get-Content "$env:USERPROFILE\Desktop\school_db_2.sql" -Raw -Encoding utf8 | docker exec -i -e PGPASSWORD="Godswl19XX" test-nginx psql -h 127.0.0.1 -p 5432 -U postgres -d school_db_3;    
+
+##docker 拷贝
+docker cp /path/to/local/file.sql test-nginx:/tmp/
+
+##设置代理
+pip3 install proxy.py
+proxy --hostname 0.0.0.0 --port 8899
+
+##创建镜像
+mkdir -Force C:\Users\ken\my-docker-app
+cd C:\Users\ken\my-docker-app
+@'
+FROM nginx:alpine
+RUN echo "<h1>Hello from Rancher Desktop!</h1>" > /usr/share/nginx/html/index.html
+EXPOSE 80
+'@ | Out-File -FilePath Dockerfile -Encoding ascii
+docker build --build-arg HTTP_PROXY=http://172.21.80.1:8899 --build-arg HTTPS_PROXY=http://172.21.80.1:8899 -t my-custom-nginx:v1 .
+
+###重启docker 数据库 docker外部访问
+docker start test-nginx
+docker exec -it test-nginx bash
+ service postgresql start
+docker exec -it -u postgres test-nginx psql
+
+##pgadmin 数据库访问调试
+先把已配置好环境的 test-nginx 打包成快照镜像，再同时映射 8080 和 5432 端口重新启动：
+docker commit test-nginx my-nginx-pg:v1
+docker rm -f test-nginx
+docker run -d -p 8080:80 -p 5432:5432 --name test-nginx my-nginx-pg:v1
+
+##更改密码
+docker exec -it -u postgres test-nginx psql -c "ALTER SYSTEM SET listen_addresses = '*';"
+docker exec -it -u postgres test-nginx psql -c "ALTER USER postgres WITH PASSWORD '123456';"
+
+docker exec -it -u root test-nginx sh -c "printf 'host all all 0.0.0.0/0 scram-sha-256\n' | cat - /etc/postgresql/17/main/pg_hba.conf > /tmp/pg_hba.tmp && mv /tmp/pg_hba.tmp /etc/postgresql/17/main/pg_hba.conf"
+docker exec -it -u postgres test-nginx psql -c "SELECT pg_reload_conf();"
+ pg_reload_conf
+----------------
+ t
+(1 row)
+docker exec -it -u root test-nginx head -n 1 /etc/postgresql/17/main/pg_hba.conf
+host all all 0.0.0.0/0 scram-sha-256
+
+
+
+
